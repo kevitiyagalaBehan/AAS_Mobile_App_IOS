@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
+  TextInput,
   Linking,
   Alert,
   useWindowDimensions,
@@ -75,6 +76,7 @@ export default function Document({ refreshTrigger }: { refreshTrigger: number })
   const [documentsError, setDocumentsError] = useState<string | null>(null);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<Documents | null>(null);
+  const [search, setSearch] = useState("");
 
   const currentPath = rootPath ? [rootPath, ...folderStack].join("/") : "";
 
@@ -82,6 +84,7 @@ export default function Document({ refreshTrigger }: { refreshTrigger: number })
   useEffect(() => {
     setRootPath("");
     setFolderStack([]);
+    setSearch("");
   }, [userData?.accountId]);
 
   // Pull-to-refresh retries this only while the root hasn't loaded
@@ -319,15 +322,31 @@ export default function Document({ refreshTrigger }: { refreshTrigger: number })
       </Card>
     );
 
+  // Every word must appear in the name or folder, in any order, ignoring case
+  const searchWords = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matchingDocuments = searchWords.length
+    ? documents.filter((item) => {
+        const text = `${item.name} ${item.folder}`.toLowerCase();
+        return searchWords.every((word) => text.includes(word));
+      })
+    : documents;
+
   const renderDocuments = () =>
     renderState(
       documentsLoading,
       documentsError,
       documents.length === 0,
       "No documents yet."
-    ) ?? (
+    ) ??
+    (matchingDocuments.length === 0 ? (
+      <Card>
+        <Text style={styles.stateText}>
+          No documents match “{search.trim()}”
+        </Text>
+      </Card>
+    ) : (
       <Card style={styles.listCard}>
-        {documents.map((item, idx) => {
+        {matchingDocuments.map((item, idx) => {
           const key = `doc-${item.id}`;
           return (
             <View key={item.id} style={[styles.row, idx > 0 && styles.rowDivider]}>
@@ -367,7 +386,7 @@ export default function Document({ refreshTrigger }: { refreshTrigger: number })
           );
         })}
       </Card>
-    );
+    ));
 
   return (
     <View>
@@ -404,9 +423,36 @@ export default function Document({ refreshTrigger }: { refreshTrigger: number })
       ) : (
         <>
           {!documentsLoading && !documentsError && documents.length > 0 && (
-            <Text style={styles.countText}>
-              {documents.length} {documents.length === 1 ? "document" : "documents"}
-            </Text>
+            <>
+              <View style={styles.searchBox}>
+                <Ionicons name="search" size={18} color="#9CA3AF" />
+                <TextInput
+                  style={styles.searchInput}
+                  value={search}
+                  onChangeText={setSearch}
+                  placeholder="Search documents"
+                  placeholderTextColor="#9CA3AF"
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                  returnKeyType="search"
+                />
+                {!!search && (
+                  <TouchableOpacity
+                    onPress={() => setSearch("")}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear search"
+                  >
+                    <Ionicons name="close-circle" size={18} color="#9CA3AF" />
+                  </TouchableOpacity>
+                )}
+              </View>
+              <Text style={styles.countText}>
+                {searchWords.length
+                  ? `${matchingDocuments.length} of ${documents.length} documents`
+                  : `${documents.length} ${documents.length === 1 ? "document" : "documents"}`}
+              </Text>
+            </>
           )}
           {renderDocuments()}
         </>
@@ -505,6 +551,23 @@ const getStyles = (height: number) =>
     crumbCurrent: {
       color: colors.primary,
       fontWeight: "bold",
+    },
+    searchBox: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: "#fff",
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: "#E5E7EB",
+      paddingHorizontal: 12,
+      marginTop: 14,
+      gap: 8,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: RFPercentage(2),
+      color: "#111827",
+      paddingVertical: 10,
     },
     countText: {
       fontSize: RFPercentage(1.8),

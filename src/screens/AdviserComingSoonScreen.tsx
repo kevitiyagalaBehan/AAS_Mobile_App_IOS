@@ -7,9 +7,8 @@ import { RouteProp, useRoute } from "@react-navigation/native";
 import { BottomTabParamListAdviser } from "../navigation/types";
 import { colors } from "../theme/colors";
 
-// Jobs, Queries and Inbox until their designs and endpoints are agreed
+// Queries and Inbox until their designs and endpoints are agreed
 const TITLES: Partial<Record<keyof BottomTabParamListAdviser, string>> = {
-  AdviserJobs: "Jobs",
   AdviserQueries: "Queries",
   AdviserInbox: "Inbox",
 };

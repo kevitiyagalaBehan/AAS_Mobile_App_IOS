@@ -10,29 +10,40 @@ import { DrawerParamListOther, DrawerMenuItem } from "./types";
 import { useAuth } from "../context/AuthContext";
 import { useAutoLogout } from "../../hooks/useAutoLogout";
 import { RFPercentage } from "react-native-responsive-fontsize";
+import DocumentScreen from "../screens/DocumentScreen";
+import { useHasSuperData } from "../../hooks/useHasSuperData";
 
 const Drawer = createDrawerNavigator<DrawerParamListOther>();
 
-const MENU_ITEMS: DrawerMenuItem[] = [
+// Documents is a tab, except where Members takes its place; then the menu opens it as a page
+const documentsItem = (hasSuper: boolean): DrawerMenuItem =>
+  hasSuper
+    ? { label: "Documents", icon: "documents", screen: "MenuDocuments" }
+    : { label: "Documents", icon: "documents", screen: "MainTabs", tab: "Documents" };
+
+const getMenuItems = (hasSuper: boolean): DrawerMenuItem[] => [
   { label: "Personal details", icon: "person-circle", screen: "PersonalDetails" },
   { label: "Details", icon: "list-circle", screen: "Details" },
   { label: "Bank account", icon: "card", screen: "Transactions" },
-  { label: "Documents", icon: "documents", screen: "MainTabs", tab: "Documents" },
+  documentsItem(hasSuper),
 ];
 
 // Practice staff viewing a client
-const CLIENT_VIEW_MENU_ITEMS: DrawerMenuItem[] = [
-  { label: "Member details", icon: "person-circle", screen: "PersonalDetails" },
+const getClientViewMenuItems = (hasSuper: boolean): DrawerMenuItem[] => [
+  { label: "Personal details", icon: "person-circle", screen: "PersonalDetails" },
   { label: "Fund details", icon: "list-circle", screen: "Details" },
   { label: "Bank account", icon: "card", screen: "Transactions" },
-  { label: "Documents", icon: "documents", screen: "MainTabs", tab: "Documents" },
+  documentsItem(hasSuper),
   { label: "Signing requests", icon: "create", screen: "MainTabs", tab: "ESigning" },
   { label: "Message this client", icon: "mail", screen: "Inbox", tab: "NewMessage" },
 ];
 
 export default function DrawerNavigatorOther() {
   const { userData, viewingClient } = useAuth();
-  const menuItems = viewingClient ? CLIENT_VIEW_MENU_ITEMS : MENU_ITEMS;
+  const hasSuper = useHasSuperData();
+  const menuItems = viewingClient
+    ? getClientViewMenuItems(hasSuper)
+    : getMenuItems(hasSuper);
 
   // While a client is open, the adviser layout underneath runs the timer
   useAutoLogout(!viewingClient);
@@ -69,6 +80,7 @@ export default function DrawerNavigatorOther() {
       <Drawer.Screen name="Details" component={DetailsScreen} />
       <Drawer.Screen name="Transactions" component={CashTransactionsScreen} />
       <Drawer.Screen name="Inbox" component={InboxStackNavigator} />
+      <Drawer.Screen name="MenuDocuments" component={DocumentScreen} />
     </Drawer.Navigator>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -12,8 +12,19 @@ import {
   Platform,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { FontAwesome } from "@expo/vector-icons";
-import { loginUser, requestPasswordReset } from "../utils/pimsApi";
+import { FontAwesome, Ionicons } from "@expo/vector-icons";
+import {
+  loginUser,
+  loginWithBiometric,
+  requestPasswordReset,
+} from "../utils/pimsApi";
+import {
+  BiometricLabel,
+  clearBiometric,
+  getBiometricSupport,
+  isBiometricEnabled,
+  readBiometricToken,
+} from "../utils/biometricStorage";
 import { LoginScreenNavigationProp } from "../navigation/types";
 import { buildDeviceInfo } from "../utils/deviceInfo";
 import PracticeLogo from "../../components/PracticeLogo";
@@ -22,8 +33,11 @@ import { RFPercentage } from "react-native-responsive-fontsize";
 import { useSession } from "../../hooks/useSession";
 import { colors } from "../theme/colors";
 
+// The biometric prompt opens by itself once per app launch, never after a logout
+let launchPromptDone = false;
+
 export default function LoginScreen() {
-  const { startSession } = useSession();
+  const { startSession, enterApp } = useSession();
   const { width, height } = useWindowDimensions();
   const [username, setUsername] = useState<string>("");
   const [password, setPassword] = useState<string>("");
@@ -32,6 +46,78 @@ export default function LoginScreen() {
   const [email, setEmail] = useState<string>("");
   const [emailError, setEmailError] = useState<string>("");
   const navigation = useNavigation<LoginScreenNavigationProp>();
+  // Set while biometric login is on for this device
+  const [biometricLabel, setBiometricLabel] = useState<BiometricLabel | null>(null);
+  const [biometricBusy, setBiometricBusy] = useState(false);
+
+  const handleBiometricLogin = async (label: BiometricLabel) => {
+    if (biometricBusy) return;
+    setBiometricBusy(true);
+    try {
+      const read = await readBiometricToken("Log in to AAS");
+      switch (read.status) {
+        case "cancelled":
+          return;
+        case "lockout":
+          Alert.alert(
+            "Too many attempts",
+            `${label} is locked. Please log in with your password.`
+          );
+          return;
+        case "gone":
+          await clearBiometric();
+          setBiometricLabel(null);
+          Alert.alert(
+            `${label} login turned off`,
+            `Your ${label} settings changed on this phone. Please log in with your password, then turn ${label} login on again.`
+          );
+          return;
+        case "error":
+          Alert.alert(
+            "Biometric login failed",
+            "Please try again, or log in with your password."
+          );
+          return;
+      }
+
+      const deviceInfo = await buildDeviceInfo();
+      const result = await loginWithBiometric(read.token, deviceInfo);
+
+      if (result.status === "success") {
+        await startSession(result.login, result.practice);
+        // Straight into the app, without the login method chooser
+        enterApp(result.login);
+        return;
+      }
+
+      if (result.status === "disabled") {
+        await clearBiometric();
+        setBiometricLabel(null);
+        Alert.alert(`${label} login turned off`, result.message);
+        return;
+      }
+
+      // Keep the token so the next try can work (e.g. no connection)
+      Alert.alert("Login Error", result.message);
+    } catch (error) {
+      console.error("Biometric login failed:", error);
+      Alert.alert("Biometric login failed", "Please try again, or log in with your password.");
+    } finally {
+      setBiometricBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    const promptAtLaunch = !launchPromptDone;
+    launchPromptDone = true;
+
+    (async () => {
+      if (!(await isBiometricEnabled())) return;
+      const { label } = await getBiometricSupport();
+      setBiometricLabel(label);
+      if (promptAtLaunch) handleBiometricLogin(label);
+    })();
+  }, []);
 
   const validateEmail = (email: string) => {
     const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -47,9 +133,9 @@ export default function LoginScreen() {
 
       await startSession(result.login, result.practice);
 
-      // Users who already have a PIN only reach this screen if they forgot it or are a
-      // different person on a shared device, so offer (re)setup every time.
-      navigation.replace("PinSetup", { mode: "afterLogin" });
+      // Offered after every password login: whoever reaches this screen may have
+      // forgotten their PIN or be a different person on a shared device
+      navigation.replace("LoginMethodSetup");
     } catch (error: any) {
       Alert.alert("Login Error", error.message);
     }
@@ -150,6 +236,25 @@ export default function LoginScreen() {
           >
             <Text style={styles.loginButtonText}>Login</Text>
           </TouchableOpacity>
+
+          {biometricLabel && (
+            <TouchableOpacity
+              style={styles.biometricButton}
+              onPress={() => handleBiometricLogin(biometricLabel)}
+              disabled={biometricBusy}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+            >
+              <Ionicons
+                name={biometricLabel === "Face ID" ? "scan" : "finger-print"}
+                size={20}
+                color={colors.primary}
+              />
+              <Text style={styles.biometricButtonText}>
+                Log in with {biometricLabel}
+              </Text>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             onPress={() => setModalVisible(true)}
@@ -288,6 +393,23 @@ const getStyles = (width: number, height: number) =>
     },
     loginButtonText: {
       color: "#fff",
+      fontSize: RFPercentage(2),
+      fontWeight: "bold",
+    },
+    biometricButton: {
+      flexDirection: "row",
+      justifyContent: "center",
+      alignItems: "center",
+      gap: 8,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      padding: 14,
+      borderRadius: 10,
+      width: "100%",
+      marginBottom: height * 0.02,
+    },
+    biometricButtonText: {
+      color: colors.primary,
       fontSize: RFPercentage(2),
       fontWeight: "bold",
     },

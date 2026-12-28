@@ -7,11 +7,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AdviserHomeScreen from "../screens/AdviserHomeScreen";
 import AdviserAccountsScreen from "../screens/AdviserAccountsScreen";
 import AdviserComingSoonScreen from "../screens/AdviserComingSoonScreen";
+import JobsStackNavigator from "./JobsStackNavigator";
 import { badgeText, useAdviserBadges } from "../context/AdviserBadgeContext";
 import { BottomTabParamListAdviser } from "./types";
 import { colors } from "../theme/colors";
 
 const Tab = createBottomTabNavigator<BottomTabParamListAdviser>();
+
+// Every job in the practice
+const PracticeJobs = () => <JobsStackNavigator scope="practice" />;
 
 export default function BottomTabAdviser() {
   const { badgeCounts } = useAdviserBadges();
@@ -56,7 +60,7 @@ export default function BottomTabAdviser() {
       />
       <Tab.Screen
         name="AdviserJobs"
-        component={AdviserComingSoonScreen}
+        component={PracticeJobs}
         options={{
           tabBarLabel: "Jobs",
           tabBarIcon: ({ color, size }) => (

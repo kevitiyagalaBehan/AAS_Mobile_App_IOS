@@ -17,6 +17,7 @@ import PinPad from "../../components/PinPad";
 import { useAuth } from "../context/AuthContext";
 import { useSession } from "../../hooks/useSession";
 import { registerPin } from "../utils/pimsApi";
+import { removeBiometricForPin } from "../utils/loginMethods";
 import { buildDeviceInfo } from "../utils/deviceInfo";
 import {
   isWeakPin,
@@ -76,6 +77,8 @@ export default function PinSetupScreen() {
       }
 
       await savePinRegistration(result.deviceToken, loggedInUser?.fullName ?? null);
+      // One quick-login method per device
+      await removeBiometricForPin(userData.authToken);
 
       Alert.alert(
         "PIN set up",

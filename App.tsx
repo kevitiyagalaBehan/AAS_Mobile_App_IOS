@@ -23,6 +23,8 @@ import { useVersionCheck } from "./hooks/useVersionCheck";
 import UpdateModal from "./components/UpdateModal";
 import { useEffect, useState } from "react";
 import { getLoginRoute } from "./src/utils/pinStorage";
+import { resetBiometricIfReinstalled } from "./src/utils/biometricStorage";
+import LoginMethodSetupScreen from "./src/screens/LoginMethodSetupScreen";
 import { buildDeviceInfo } from "./src/utils/deviceInfo";
 import { registerDevice } from "./src/utils/pimsApi";
 import * as Notifications from "expo-notifications";
@@ -58,7 +60,9 @@ function AppNavigator() {
   );
 
   useEffect(() => {
-    getLoginRoute().then(setLoginRoute);
+    resetBiometricIfReinstalled()
+      .then(getLoginRoute)
+      .then(setLoginRoute);
   }, []);
 
   // Wait until we know whether this device has a PIN, so the right login screen opens first.
@@ -88,6 +92,11 @@ function AppNavigator() {
         <Stack.Screen
           name="PinSetup"
           component={PinSetupScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="LoginMethodSetup"
+          component={LoginMethodSetupScreen}
           options={{ headerShown: false }}
         />
         <Stack.Screen

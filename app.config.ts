@@ -1,11 +1,14 @@
 import "dotenv/config";
 
+// Both plugins write NSFaceIDUsageDescription, so they're given the same text
+const FACE_ID_PERMISSION = "Use Face ID to log in to AAS quickly and securely.";
+
 export default {
   expo: {
     name: "AAS",
     slug: "AAS",
     owner: "aas_mobile",
-    version: "1.1.4",
+    version: "1.1.6",
     orientation: "default",
     icon: "./assets/ios-light.png",
     userInterfaceStyle: "light",
@@ -41,7 +44,8 @@ export default {
           color: "#ffffff"
         }
       ],
-      "expo-secure-store",
+      ["expo-secure-store", { faceIDPermission: FACE_ID_PERMISSION }],
+      ["expo-local-authentication", { faceIDPermission: FACE_ID_PERMISSION }],
       "@config-plugins/react-native-blob-util",
       "@config-plugins/react-native-pdf",
       "expo-font"

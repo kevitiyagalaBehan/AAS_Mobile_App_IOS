@@ -37,6 +37,8 @@ export type RootStackParamList = {
   Login: undefined;
   PinLogin: undefined;
   PinSetup: { mode: "afterLogin" | "settings" };
+  // Shown after every password login
+  LoginMethodSetup: undefined;
   // Either a Documents server path (exchanged via getDocumentViewUrl) or a direct PDF url
   PdfViewer: { title: string } & ({ path: string } | { url: string });
   // memberName opens on that member's tab
@@ -63,6 +65,7 @@ export type SignUpScreenNavigationProp = StackNavigationProp<
 export type BottomTabParamListOther = {
   HomeOther: { authToken: string; accountId: string };
   Portfolio: undefined;
+  Jobs: undefined;
   Super: undefined;
   Documents: undefined;
   ESigning: { authToken: string; accountId: string };
@@ -71,6 +74,7 @@ export type BottomTabParamListOther = {
 export type BottomTabParamListFamily = {
   HomeFamily: { authToken: string; accountId: string };
   Portfolio: undefined;
+  Jobs: undefined;
   ESigning: { authToken: string; accountId: string };
 };
 
@@ -89,6 +93,8 @@ export type DrawerParamListOther = {
   Details: undefined;
   Transactions: undefined;
   Inbox: undefined;
+  // Documents when Members has its place on the tab bar
+  MenuDocuments: undefined;
 };
 
 export type DrawerMenuItem = {
@@ -210,6 +216,17 @@ export type LoginResult =
 export type RegisterPinResult =
   | { success: true; deviceToken: string }
   | { success: false; message: string };
+
+export type RegisterBiometricResult =
+  | { success: true; biometricToken: string }
+  | { success: false; message: string };
+
+// biometric_disabled_code values: invalid_token, device_mismatch, revoked, expired,
+// user_inactive. Every code (and any new one) is handled the same way.
+export type BiometricLoginResult =
+  | { status: "success"; login: LoginResponse; practice: PracticeInfo | null }
+  | { status: "disabled"; message: string; code: string | null }
+  | { status: "error"; message: string };
 
 export type RevokePinResult =
   | { success: true }
@@ -677,6 +694,7 @@ export interface AdviserFinancialYear {
 export type JobPhase = "notStarted" | "inProgress" | "lodged";
 
 export interface JobStage {
+  // Trimmed and lower-cased, to match stageCounts keys
   code: string;
   name: string;
   // null when the server sent a phase the app doesn't know
@@ -686,6 +704,7 @@ export interface JobStage {
 
 export interface JobTypeSummary {
   jobTypeName: string;
+  // Keyed by trimmed, lower-cased stage code
   stageCounts: Record<string, number>;
   total: number;
 }
@@ -760,3 +779,46 @@ export interface BadgeCounts {
   unansweredQueries: number;
   unreadInbox: number;
 }
+
+// Jobs
+
+export interface JobStatus {
+  label: string;
+  // Percentage; null hides the progress bar
+  progress: number | null;
+}
+
+export interface Job {
+  jobId: string;
+  jobNo: string;
+  jobName: string;
+  jobDescription: string | null;
+  accountId: string;
+  accountName: string;
+  accountNo: string | null;
+  accountType: string | null;
+  assignedTo: string | null;
+  practiceName: string | null;
+  financialYear: AdviserFinancialYear | null;
+  jobStatus: JobStatus | null;
+  startDate: string | null;
+  dueDate: string | null;
+  completedDate: string | null;
+  // From the server; the app never compares dates itself
+  isOverdue: boolean;
+}
+
+export interface JobList {
+  count: number;
+  financialYear: AdviserFinancialYear | null;
+  practiceName: string | null;
+  items: Job[];
+}
+
+// "practice" is the adviser's own Jobs tab; "account" is the Jobs tab inside an account
+export type JobsScope = "practice" | "account";
+
+export type JobsStackParamList = {
+  JobList: { scope: JobsScope };
+  JobDetail: { job: Job; scope: JobsScope };
+};

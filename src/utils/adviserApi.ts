@@ -1,6 +1,8 @@
 import Constants from "expo-constants";
 import {
   AccountsSummary,
+  Job,
+  JobList,
   AdviserAccount,
   AdviserFinancialYear,
   BadgeCounts,
@@ -16,8 +18,8 @@ const apiBaseUrl = Constants.expoConfig?.extra?.apiBaseUrl as string;
 // GET /AdviserDashboard/BadgeCounts isn't built yet. Until it is, no badges are shown.
 const BADGE_COUNTS_ENABLED = false;
 
-const getAdviserJson = async (authToken: string, path: string): Promise<any> => {
-  const response = await fetch(`${apiBaseUrl}/AdviserDashboard/${path}`, {
+const getJson = async (authToken: string, path: string): Promise<any> => {
+  const response = await fetch(`${apiBaseUrl}/${path}`, {
     method: "GET",
     headers: {
       Authorization: `Bearer ${authToken}`,
@@ -26,11 +28,14 @@ const getAdviserJson = async (authToken: string, path: string): Promise<any> => 
   });
 
   if (!response.ok) {
-    throw new Error(`AdviserDashboard/${path} failed: ${response.status}`);
+    throw new Error(`${path} failed: ${response.status}`);
   }
 
   return response.json();
 };
+
+const getAdviserJson = (authToken: string, path: string) =>
+  getJson(authToken, `AdviserDashboard/${path}`);
 
 const toNumber = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) ? value : 0;
@@ -53,6 +58,18 @@ const parsePhase = (stage: any): JobPhase | null => {
   return phase;
 };
 
+// stageCounts keys arrive in lower case ("os") and stages[].code in upper case ("OS")
+const stageKey = (code: unknown) => String(code ?? "").trim().toLowerCase();
+
+const parseStageCounts = (counts: any): Record<string, number> => {
+  const result: Record<string, number> = {};
+  Object.entries(counts ?? {}).forEach(([code, count]) => {
+    const key = stageKey(code);
+    result[key] = (result[key] ?? 0) + toNumber(count);
+  });
+  return result;
+};
+
 const parseFinancialYear = (fy: any): AdviserFinancialYear | null =>
   fy && fy.id != null ? { id: Number(fy.id), label: String(fy.label ?? "") } : null;
 
@@ -63,7 +80,7 @@ export const normaliseJobSummary = (data: any): JobSummary => ({
     .filter(Boolean) as AdviserFinancialYear[],
   stages: (data?.stages ?? []).map(
     (stage: any): JobStage => ({
-      code: String(stage.code),
+      code: stageKey(stage.code),
       name: String(stage.name ?? stage.code),
       phase: parsePhase(stage),
       sortOrder: toNumber(stage.sortOrder),
@@ -71,7 +88,7 @@ export const normaliseJobSummary = (data: any): JobSummary => ({
   ),
   jobTypes: (data?.jobTypes ?? []).map((jobType: any) => ({
     jobTypeName: String(jobType.jobTypeName ?? ""),
-    stageCounts: jobType.stageCounts ?? {},
+    stageCounts: parseStageCounts(jobType.stageCounts),
     total: toNumber(jobType.total),
   })),
 });
@@ -178,3 +195,68 @@ export const getBadgeCounts = async (
     return null;
   }
 };
+
+// Jobs: used by the adviser's own Jobs tab (the whole practice) and by the Jobs tab
+// inside an account (clients, and advisers viewing a client)
+
+const toNullableString = (value: unknown) =>
+  typeof value === "string" && value.trim() ? value : null;
+
+// Query counts and queries are not part of this release, so they're not read
+const parseJob = (item: any): Job => ({
+  jobId: String(item?.jobId ?? ""),
+  jobNo: String(item?.jobNo ?? ""),
+  jobName: String(item?.jobName ?? ""),
+  jobDescription: toNullableString(item?.jobDescription),
+  accountId: String(item?.accountId ?? ""),
+  accountName: String(item?.accountName ?? ""),
+  accountNo: toNullableString(item?.accountNo),
+  accountType: toNullableString(item?.accountType),
+  assignedTo: toNullableString(item?.assignedTo),
+  practiceName: toNullableString(item?.practiceName),
+  financialYear: parseFinancialYear(item?.financialYear),
+  jobStatus: item?.jobStatus
+    ? {
+        label: String(item.jobStatus.label ?? ""),
+        progress: toNullableNumber(item.jobStatus.progress),
+      }
+    : null,
+  startDate: toNullableString(item?.startDate),
+  dueDate: toNullableString(item?.dueDate),
+  completedDate: toNullableString(item?.completedDate),
+  isOverdue: item?.isOverdue === true,
+});
+
+export type JobListScope =
+  | { kind: "practice" }
+  | { kind: "account"; accountId: string };
+
+// No year: every year
+export const getJobList = async (
+  authToken: string,
+  scope: JobListScope,
+  financialYearId?: number
+): Promise<JobList> => {
+  const base =
+    scope.kind === "practice"
+      ? "Jobs/JobList"
+      : `Jobs/JobList/Account/${encodeURIComponent(scope.accountId)}`;
+  const path =
+    financialYearId != null
+      ? `${base}/FY/${financialYearId}`
+      : scope.kind === "practice"
+      ? `${base}/All`
+      : base;
+
+  const data = await getJson(authToken, path);
+  const items = (data?.items ?? []).map(parseJob);
+  return {
+    count: typeof data?.count === "number" ? data.count : items.length,
+    financialYear: parseFinancialYear(data?.financialYear),
+    practiceName: toNullableString(data?.practiceName),
+    items,
+  };
+};
+
+export const getJob = async (authToken: string, jobId: string): Promise<Job> =>
+  parseJob(await getJson(authToken, `Jobs/JobData/${encodeURIComponent(jobId)}`));

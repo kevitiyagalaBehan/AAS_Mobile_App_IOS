@@ -6,6 +6,7 @@ import ESigningScreen from "../screens/ESigningScreen";
 import PortfolioScreen from "../screens/PortfolioScreen";
 import SuperScreen from "../screens/SuperScreen";
 import DocumentScreen from "../screens/DocumentScreen";
+import JobsStackNavigator from "./JobsStackNavigator";
 import { BottomTabParamListOther } from "./types";
 import { RFPercentage } from "react-native-responsive-fontsize";
 import { useWindowDimensions, View, Text } from "react-native";
@@ -15,6 +16,9 @@ import { colors } from "../theme/colors";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const Tab = createBottomTabNavigator<BottomTabParamListOther>();
+
+// This account's jobs only
+const AccountJobs = () => <JobsStackNavigator scope="account" />;
 
 export default function BottomTabOther() {
   const { toBeSignedCount } = useESign();
@@ -58,8 +62,20 @@ export default function BottomTabOther() {
           ),
         }}
       />
-      {/* Only for accounts with super/pension members; Family Group accounts use BottomTabFamily */}
-      {hasSuper && (
+      <Tab.Screen
+        name="Jobs"
+        component={AccountJobs}
+        options={{
+          headerShown: false,
+          tabBarLabel: "Jobs",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="briefcase" size={size} color={color} />
+          ),
+        }}
+      />
+      {/* Members takes Documents' place for accounts with super/pension members; the side
+          menu still opens Documents. Family Group accounts use BottomTabFamily. */}
+      {hasSuper ? (
         <Tab.Screen
           name="Super"
           component={SuperScreen}
@@ -71,19 +87,20 @@ export default function BottomTabOther() {
             ),
           }}
         />
+      ) : (
+        <Tab.Screen
+          name="Documents"
+          component={DocumentScreen}
+          options={{
+            headerShown: false,
+            tabBarLabel: "Documents",
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="document-text" size={size} color={color} />
+            ),
+          }}
+        />
       )}
       {/* Messages opens from the envelope button in the Home header */}
-      <Tab.Screen
-        name="Documents"
-        component={DocumentScreen}
-        options={{
-          headerShown: false,
-          tabBarLabel: "Documents",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="document-text" size={size} color={color} />
-          ),
-        }}
-      />
       <Tab.Screen
         name="ESigning"
         component={ESigningScreen}

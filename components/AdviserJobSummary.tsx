@@ -115,7 +115,8 @@ export default function AdviserJobSummary({ refreshTrigger }: Props) {
   }
 
   const totals = phaseTotals(summary);
-  const totalJobs = totals.notStarted + totals.inProgress + totals.lodged;
+  // Not the sum of the phases, so a job at a stage with an unknown phase still counts
+  const totalJobs = summary.jobTypes.reduce((sum, jt) => sum + jt.total, 0);
   const years = getToggleYears(summary.availableFinancialYears);
   const inProgressStages = summary.stages
     .filter((stage) => stage.phase === "inProgress")
@@ -156,7 +157,7 @@ export default function AdviserJobSummary({ refreshTrigger }: Props) {
           </View>
         </View>
 
-        {totalJobs > 0 && (
+        {totals.notStarted + totals.inProgress + totals.lodged > 0 && (
           <View style={styles.bar}>
             {PHASES.filter(({ phase }) => totals[phase] > 0).map(
               ({ phase, color }) => (

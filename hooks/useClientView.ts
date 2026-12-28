@@ -7,7 +7,7 @@ import {
 } from "@react-navigation/native";
 import { useAuth } from "../src/context/AuthContext";
 import { navigationRef } from "../src/navigation/RootNavigation";
-import { AdviserAccount } from "../src/navigation/types";
+import { ViewingClient } from "../src/navigation/types";
 import { getClientRoute } from "../src/utils/userRoute";
 
 // Practice staff open a client's account in the existing client screens. Every client
@@ -22,7 +22,7 @@ export const useClientView = () => {
     setEntityAccounts,
   } = useAuth();
 
-  const openClient = (account: AdviserAccount) => {
+  const openClient = (account: ViewingClient) => {
     setViewingClient({
       accountId: account.accountId,
       accountName: account.accountName,

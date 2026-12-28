@@ -16,6 +16,13 @@ import {
   getPinRegistration,
   hasPinRegistration,
 } from "../utils/pinStorage";
+import {
+  BiometricSupport,
+  getBiometricSupport,
+  isBiometricEnabled,
+} from "../utils/biometricStorage";
+import { turnOffBiometric, turnOnBiometric } from "../utils/loginMethods";
+import { getJobList } from "../utils/adviserApi";
 import { navigationRef } from "./RootNavigation";
 import { useClientView } from "../../hooks/useClientView";
 import { DrawerMenuItem } from "./types";
@@ -37,6 +44,12 @@ export default function CustomDrawerContent(props: any) {
   const [hasPin, setHasPin] = useState<boolean>(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [sendingReset, setSendingReset] = useState<boolean>(false);
+  const [biometricOn, setBiometricOn] = useState<boolean>(false);
+  const [biometricSupport, setBiometricSupport] =
+    useState<BiometricSupport | null>(null);
+  const [biometricBusy, setBiometricBusy] = useState<boolean>(false);
+  // Jobs with no completed date, for the Jobs badge while viewing a client
+  const [openJobs, setOpenJobs] = useState<number>(0);
 
   useEffect(() => {
     const fetchUserData = async () => {
@@ -61,10 +74,94 @@ export default function CustomDrawerContent(props: any) {
 
   // Re-check each time the drawer opens, since PIN setup happens on another screen.
   useEffect(() => {
-    if (drawerStatus === "open") {
-      hasPinRegistration().then(setHasPin);
+    if (drawerStatus !== "open") return;
+
+    hasPinRegistration().then(setHasPin);
+    isBiometricEnabled().then(setBiometricOn);
+    getBiometricSupport().then(setBiometricSupport);
+
+    if (viewingClient && userData?.authToken && userData.accountId) {
+      getJobList(userData.authToken, {
+        kind: "account",
+        accountId: userData.accountId,
+      })
+        .then((list) =>
+          setOpenJobs(list.items.filter((job) => !job.completedDate).length)
+        )
+        .catch((error) => console.warn("Couldn't load jobs badge:", error));
     }
   }, [drawerStatus]);
+
+  const biometricLabel = biometricSupport?.label ?? "Face ID";
+
+  const turnOnBiometricLogin = async () => {
+    if (!userData?.authToken || biometricBusy) return;
+    setBiometricBusy(true);
+    try {
+      const result = await turnOnBiometric(userData.authToken, biometricLabel);
+      if (!result.success) {
+        Alert.alert(`${biometricLabel} login`, result.message);
+        return;
+      }
+      setBiometricOn(true);
+      hasPinRegistration().then(setHasPin);
+      Alert.alert(
+        `${biometricLabel} login turned on`,
+        `Next time, you can log in with ${biometricLabel} on this device.`
+      );
+    } finally {
+      setBiometricBusy(false);
+    }
+  };
+
+  // The token is deleted only once the server confirms
+  const turnOffBiometricLogin = async () => {
+    if (!userData?.authToken) {
+      Alert.alert(
+        "Session expired",
+        "Please log in again, then turn off biometric login."
+      );
+      return;
+    }
+    const result = await turnOffBiometric(userData.authToken);
+    if (!result.success) {
+      Alert.alert("Biometric login is still on", result.message);
+      return;
+    }
+    setBiometricOn(false);
+    Alert.alert(
+      "Biometric login turned off",
+      "You'll need your password to log in on this device."
+    );
+  };
+
+  const handleBiometricPress = () => {
+    if (biometricOn) {
+      Alert.alert(
+        "Biometric login",
+        `${biometricLabel} login is on for this device.`,
+        [
+          { text: "Turn Off", style: "destructive", onPress: turnOffBiometricLogin },
+          { text: "Cancel", style: "cancel" },
+        ]
+      );
+      return;
+    }
+
+    if (hasPin) {
+      Alert.alert(
+        "Set up biometric login",
+        "Turning on biometric login will turn off PIN login on this device.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Turn On", onPress: turnOnBiometricLogin },
+        ]
+      );
+      return;
+    }
+
+    turnOnBiometricLogin();
+  };
 
   const openPinSetup = () => {
     navigation.closeDrawer();
@@ -103,6 +200,18 @@ export default function CustomDrawerContent(props: any) {
   };
 
   const handlePinPress = () => {
+    if (!hasPin && biometricOn) {
+      Alert.alert(
+        "Set up PIN login",
+        "Setting up a PIN will turn off biometric login on this device.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Continue", onPress: openPinSetup },
+        ]
+      );
+      return;
+    }
+
     if (!hasPin) {
       openPinSetup();
       return;
@@ -159,7 +268,7 @@ export default function CustomDrawerContent(props: any) {
   const renderRow = (
     label: string,
     onPress: () => void,
-    options: { focused?: boolean; disabled?: boolean } = {}
+    options: { focused?: boolean; disabled?: boolean; badge?: number } = {}
   ) => (
     <TouchableOpacity
       key={label}
@@ -170,7 +279,29 @@ export default function CustomDrawerContent(props: any) {
       accessibilityRole="button"
     >
       <Text style={styles.rowText}>{label}</Text>
-      <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
+      <View style={styles.rowEnd}>
+        {!!options.badge && (
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>{options.badge}</Text>
+          </View>
+        )}
+        <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
+      </View>
+    </TouchableOpacity>
+  );
+
+  // Hidden when the phone has no biometrics, unless it's already on
+  const showBiometricRow = biometricOn || !!biometricSupport?.available;
+
+  const closeButton = (
+    <TouchableOpacity
+      style={styles.closeButton}
+      onPress={() => navigation.closeDrawer()}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel="Close menu"
+    >
+      <Ionicons name="close" size={26} color={colors.primary} />
     </TouchableOpacity>
   );
 
@@ -180,36 +311,10 @@ export default function CustomDrawerContent(props: any) {
         {...props}
         contentContainerStyle={{ paddingTop: insets.top }}
       >
-        <TouchableOpacity
-          style={styles.closeButton}
-          onPress={() => navigation.closeDrawer()}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel="Close menu"
-        >
-          <Ionicons name="close" size={26} color={colors.primary} />
-        </TouchableOpacity>
-
-        <View style={styles.profile}>
-          <View style={styles.avatar}>
-            <Text style={styles.initials}>
-              {getInitials(currentUserName || "") || "?"}
-            </Text>
-          </View>
-          <View style={styles.profileText}>
-            <Text style={styles.userName} numberOfLines={1}>
-              {currentUserName || "User"}
-            </Text>
-            {userEmail && (
-              <Text style={styles.subtitle} numberOfLines={1}>
-                {userEmail}
-              </Text>
-            )}
-          </View>
-        </View>
-
-        {viewingClient && (
-          <View style={styles.section}>
+        {viewingClient ? (
+          // Practice staff inside a client account: the menu is about the client,
+          // not the adviser's own login
+          <View style={styles.viewingHeader}>
             <View style={styles.viewingClient}>
               <Text style={styles.viewingLabel}>Viewing client</Text>
               <Text style={styles.viewingName} numberOfLines={2}>
@@ -222,15 +327,48 @@ export default function CustomDrawerContent(props: any) {
                   </Text>
                 )}
             </View>
-            {renderRow("Back to adviser dashboard", () => {
-              navigation.closeDrawer();
-              backToAdviser();
-            })}
+            {closeButton}
+          </View>
+        ) : (
+          <>
+            {closeButton}
+            <View style={styles.profile}>
+              <View style={styles.avatar}>
+                <Text style={styles.initials}>
+                  {getInitials(currentUserName || "") || "?"}
+                </Text>
+              </View>
+              <View style={styles.profileText}>
+                <Text style={styles.userName} numberOfLines={1}>
+                  {currentUserName || "User"}
+                </Text>
+                {userEmail && (
+                  <Text style={styles.subtitle} numberOfLines={1}>
+                    {userEmail}
+                  </Text>
+                )}
+              </View>
+            </View>
+          </>
+        )}
+
+        {viewingClient && (
+          <View style={styles.section}>
+            <Text style={styles.heading}>Work with AAS</Text>
+            {renderRow(
+              "Jobs",
+              () => {
+                navigation.navigate("MainTabs", { screen: "Jobs" });
+                navigation.closeDrawer();
+              },
+              { badge: openJobs }
+            )}
           </View>
         )}
 
         {menuItems.length > 0 && (
           <View style={styles.section}>
+            {viewingClient && <Text style={styles.heading}>Client account</Text>}
             {/* Each menu item is a full-screen drawer screen; nothing is
                 highlighted while the bottom tabs (MainTabs) are open. */}
             {menuItems.map((item) =>
@@ -249,26 +387,48 @@ export default function CustomDrawerContent(props: any) {
           </View>
         )}
 
-        <View style={styles.section}>
-          {renderRow(hasPin ? "PIN login" : "Set up PIN login", handlePinPress)}
-          {renderRow(
-            sendingReset ? "Sending..." : "Reset password",
-            handleResetPasswordPress,
-            { disabled: sendingReset }
-          )}
-        </View>
+        {/* The adviser's own login settings stay on the adviser dashboard's menu */}
+        {!viewingClient && (
+          <View style={styles.section}>
+            {showBiometricRow &&
+              renderRow(
+                biometricOn ? "Biometric login" : "Set up biometric login",
+                handleBiometricPress,
+                { disabled: biometricBusy }
+              )}
+            {renderRow(hasPin ? "PIN login" : "Set up PIN login", handlePinPress)}
+            {renderRow(
+              sendingReset ? "Sending..." : "Reset password",
+              handleResetPasswordPress,
+              { disabled: sendingReset }
+            )}
+          </View>
+        )}
       </DrawerContentScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
-        <TouchableOpacity
-          onPress={() =>
-            handleLogout(navigation, true, resetAuthState, userData?.authToken)
-          }
-          hitSlop={8}
-          accessibilityRole="button"
-        >
-          <Text style={styles.logoutText}>Log out</Text>
-        </TouchableOpacity>
+        {viewingClient ? (
+          <TouchableOpacity
+            onPress={() => {
+              navigation.closeDrawer();
+              backToAdviser();
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+          >
+            <Text style={styles.backText}>Back to adviser dashboard</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            onPress={() =>
+              handleLogout(navigation, true, resetAuthState, userData?.authToken)
+            }
+            hitSlop={8}
+            accessibilityRole="button"
+          >
+            <Text style={styles.logoutText}>Log out</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -330,9 +490,49 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
+  viewingHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    paddingLeft: 16,
+    paddingBottom: 16,
+  },
   viewingClient: {
+    flex: 1,
+    paddingTop: 8,
+  },
+  heading: {
+    fontSize: RFPercentage(1.6),
+    fontWeight: "600",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+    color: "#6B7280",
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  rowEnd: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  badge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    backgroundColor: "#DC2626",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  badgeText: {
+    color: "#fff",
+    fontSize: 11,
+    fontWeight: "bold",
+  },
+  backText: {
+    fontSize: RFPercentage(2),
+    fontWeight: "bold",
+    color: colors.primary,
   },
   viewingLabel: {
     fontSize: RFPercentage(1.5),
